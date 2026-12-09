@@ -97,10 +97,10 @@ class ZakupyStore:
 
     # ---------------- operacje (zwracają closure dla mutate()) ----------------
 
-    def op_toggle_product(self, shop: str, category: str, product: str):
+    def op_toggle_product(self, shop: str, category: str, product: str, value=None):
         def _op(data: dict[str, Any]) -> None:
             node = self._product(data, shop, category, product)
-            node["bought"] = not bool(node.get("bought", False))
+            node["bought"] = not bool(node.get("bought", False)) if value is None else value
 
         return _op
 
@@ -209,6 +209,60 @@ class ZakupyStore:
                 if p in prods:
                     new_prods[p] = prods[p]
             node["products"] = new_prods
+
+        return _op
+
+    def op_rename(self, shop, name, category=None, product=None):
+        def _op(data):
+            new_name = name.strip()
+            if not new_name:
+                raise ZakupyDataError("Nazwa nie może być pusta")
+            container, old = data, shop
+            if category is not None:
+                self._category(data, shop, category)
+                container, old = self._shop(data, shop)["categories"], category
+            if product is not None:
+                self._product(data, shop, category, product)
+                container = self._category(data, shop, category)["products"]
+                old = product
+            if old not in container:
+                raise ZakupyDataError(f"Brak pozycji „{old}”")
+            if new_name == old:
+                return
+            if new_name in container:
+                raise ZakupyDataError(f"Nazwa „{new_name}” jest już zajęta")
+            items = [(new_name if key == old else key, value)
+                     for key, value in container.items()]
+            container.clear()
+            container.update(items)
+
+        return _op
+
+    def op_move_product(self, shop, category, product, target_shop, target_category,
+                        after=None):
+        def _op(data):
+            item = self._product(data, shop, category, product)
+            source = self._category(data, shop, category)["products"]
+            target = self._category(data, target_shop, target_category)
+            products = target.get("products") or {}
+            same_category = (shop, category) == (target_shop, target_category)
+            if not same_category and product in products:
+                raise ZakupyDataError(f"Produkt „{product}” już istnieje w tej kategorii")
+            if after == product and same_category:
+                return
+            if after is not None and after not in products:
+                raise ZakupyDataError(f"Brak produktu docelowego „{after}”")
+            ordered = {}
+            for key, value in products.items():
+                if key != product:
+                    ordered[key] = value
+                    if key == after:
+                        ordered[product] = item
+            if after is None:
+                ordered[product] = item
+            if not same_category:
+                del source[product]
+            target["products"] = ordered
 
         return _op
 

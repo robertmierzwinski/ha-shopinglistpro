@@ -73,7 +73,7 @@ class ZakupyCoordinator(DataUpdateCoordinator[DataShape]):
         self.shop_indices: dict[str, int] = {}
         self.indices: dict[str, tuple[int, int, int]] = {}
         self._expected_ids: set[str] = set()
-        self._last_ids: set[str] | None = None
+        self._last_ids: tuple | None = None
         self._reload_pending = False
 
     async def _async_update_data(self) -> DataShape:
@@ -141,7 +141,7 @@ class ZakupyCoordinator(DataUpdateCoordinator[DataShape]):
             return
         if self.config_entry is None:
             return
-        new_ids = self._expected_ids
+        new_ids = (self._expected_ids, dict(self.entity_ids), dict(self.shop_slugs))
         if self._last_ids is None:
             self._last_ids = new_ids
             return

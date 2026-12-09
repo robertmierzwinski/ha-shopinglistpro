@@ -220,7 +220,7 @@ const MZ_CSS = `
   box-shadow:var(--shadow-sm);
 }
 .mz-product-list li:active { transform:scale(.99); }
-.mz-swipe-to-buy { touch-action:pan-y; user-select:none; cursor:ew-resize; will-change:transform; }
+.mz-product-list li.mz-swipe-to-buy { touch-action:pan-y; user-select:none; cursor:ew-resize; will-change:transform; }
 .mz-product-list li.mz-dragging { opacity:.45; }
 .mz-check {
   flex:none; width:1.3em; height:1.3em; border-radius:50%;

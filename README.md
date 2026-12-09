@@ -161,6 +161,7 @@ action:
 
 ## Changelog / Licencja
 
+- **1.0.11** — poprawiono obsługę przesuwania palcem w Zakupach.
 - **1.0.10** — Zakupy ponownie pokazują tylko produkty do kupienia. Zakup potwierdza przesunięcie pozycji w prawo.
 - **1.0.9** — odznaczanie gestem w Zakupach, przenoszenie produktów między sklepami i kategoriami oraz zmiana nazw w Koszyku. Na telefonie użyj przycisku ↪ do przenoszenia.
 - **1.0.8** — dodano przycisk menu Home Assistant w panelu, ułatwiający powrót do nawigacji w aplikacji mobilnej; zmieniono etykietę motywu „Światły” na „Jasny”.

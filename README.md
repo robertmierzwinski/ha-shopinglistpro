@@ -12,7 +12,7 @@ Your list lives in HA's local storage, gets you a full web app, a dashboard card
 - **Full web app** at `http://<your-ha>/moje-zakupy` (registered automatically — looks like the classic 3-tab shopping list: *Zakupy / Koszyk / Ustawienia*; the header menu button opens Home Assistant navigation on mobile)
 - **Dashboard card** `custom:moje-zakupy-card` with search, progress bar and full management
 - **Entities**: a `select` per product (Do kupienia / Kupione), progress sensors, action buttons per shop
-- **13 services** for automation (toggle, mark all, reset, import/export, …)
+- **17 services** for automation (toggle, mark all, reset, import/export, …)
 - Data stored locally in `.storage/moje_zakupy_<entry>` — export/import in `data.json` format
 
 ### Install (HACS)
@@ -45,10 +45,10 @@ Dane żyją w lokalnym przechowywaniu HA; instalacja daje Ci pełną aplikację,
 
 | Element | Gdzie | Opis |
 |---|---|---|
-| 🖥️ **Panel web** | `http://<Twój-HA>/moje-zakupy` | Pełna aplikacja: 3 zakładki — **Zakupy** (tylko do kupienia, kliknij = kupione), **Koszyk** (zarządzanie: sklepy, kategorie, produkty, drag&drop, etykiety), **Ustawienia** (czcionka, motyw, eksport/import, czyszczenie). Rejestruje się automatycznie po instalacji — wciśnij w sidebarnie w panelu HA. |
+| 🖥️ **Panel web** | `http://<Twój-HA>/moje-zakupy` | Pełna aplikacja: 3 zakładki — **Zakupy** (kliknij, aby oznaczyć jako kupiony; przesuń nazwę w prawo, aby odznaczyć), **Koszyk** (zarządzanie: sklepy, kategorie, produkty, drag&drop, etykiety), **Ustawienia** (czcionka, motyw, eksport/import, czyszczenie). Rejestruje się automatycznie po instalacji — wciśnij w sidebarnie w panelu HA. |
 | 🃏 **Karta dashboardu** | `custom:moje-zakupy-card` | Ta sama lista jako karta: pasek postępu, wyszukiwarka, filtrowanie sklepów, pełne zarządzanie. |
 | 📦 **Encje** | urządzenia = sklepy | `select.*` — każdy produkt (stan: *Do kupienia / Kupione*), sensory postępu per sklep i ogólnego, przyciski zbiorcze (oznacz wszystko / resetuj). |
-| 🛠️ **Serwisy** | `moje_zakupy.*` | 13 serwisów do automatyzacji — patrz tabela niżej. |
+| 🛠️ **Serwisy** | `moje_zakupy.*` | 17 serwisów do automatyzacji — patrz tabela niżej. |
 
 ### Wymagania
 
@@ -105,7 +105,7 @@ max_height: 640
 
 ### Zakładki aplikacji (panel)
 
-- **Zakupy** — wyłącznie produkty *do kupienia*; kliknięcie produktu/kolorowej etykiety oznacza go jako kupiony (stan zapada się w HA).
+- **Zakupy** — kliknięcie oznacza produkt jako kupiony. Kupione produkty pozostają przekreślone. Aby odznaczyć produkt, przesuń jego nazwę z lewej na prawą.
 - **Koszyk** — pełne zarządzanie: dodawanie/usuwanie sklepów, kategorii i produktów, etykiety *Kupione/Do kupienia*, przesuwanie produktów (drag&drop), „Oznacz wszystko", „Resetuj", pasek postępu.
 - **Ustawienia** — wielkość czcionki, motyw (auto/jasny/ciemny), **Eksportuj** do `data.json`, **Importuj** z pliku, **Wyczyść wszystkie dane**.
 
@@ -123,6 +123,10 @@ max_height: 640
 | `mark_all_bought` | `shop?`, `category?` | Oznacz wszystko jako kupione |
 | `reset_all` | `shop?`, `category?` | Zresetuj (wszystko do kupienia) |
 | `reorder` | `shop`, `category`, `order` (lista) | Zmień kolejność produktów w kategorii |
+| `rename_shop` | `shop`, `name` | Zmień nazwę sklepu |
+| `rename_category` | `shop`, `category`, `name` | Zmień nazwę kategorii |
+| `rename_product` | `shop`, `category`, `product`, `name` | Zmień nazwę produktu |
+| `move_product` | `shop`, `category`, `product`, `target_shop`, `target_category`, `after?` | Przenieś produkt na koniec lub za wskazany produkt |
 | `refresh` | — | Odśwież encje z magazynu |
 | `import_data` | `data` (JSON tekst/obiekt) | Zastąp dane (format `data.json`) |
 | `export_data` | — | Zwróć dane jako JSON (`data.json`) |
@@ -157,6 +161,7 @@ action:
 
 ## Changelog / Licencja
 
+- **1.0.9** — odznaczanie gestem w Zakupach, przenoszenie produktów między sklepami i kategoriami oraz zmiana nazw w Koszyku. Na telefonie użyj przycisku ↪ do przenoszenia.
 - **1.0.8** — dodano przycisk menu Home Assistant w panelu, ułatwiający powrót do nawigacji w aplikacji mobilnej; zmieniono etykietę motywu „Światły” na „Jasny”.
 - **1.0.7** — poprawiono błąd `this._config.shops is undefined` przy pierwszym otwarciu edytora karty; odświeżono wersję zasobu Lovelace.
 - **1.0.6** — poprawione tworzenie sensorów i aktualizacja zasobu karty; błędy rejestracji karty nie blokują uruchomienia listy.

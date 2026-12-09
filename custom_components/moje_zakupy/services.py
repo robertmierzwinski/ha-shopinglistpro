@@ -132,27 +132,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         return {"status": "ok"}
 
     async def _toggle_product(call: ServiceCall) -> ServiceResponse:
-        value = call.data.get("value")
-        shop = call.data["shop"]
-        category = call.data["category"]
-        product = call.data["product"]
-        entry_name = call.data.get(CONF_ENTRY)
-
-        async def _action() -> None:
-            _, coordinator = _coordinator_for(hass, entry_name)
-            if value is None:
-                op = coordinator.store.op_toggle_product(shop, category, product)
-            else:
-                current = await coordinator.store.get_product_state(shop, category, product)
-                if bool(current) == value:
-                    return
-                op = coordinator.store.op_toggle_product(shop, category, product)
-            try:
-                await coordinator.apply(op)
-            except ZakupyDataError as err:
-                raise ServiceValidationError(str(err)) from err
-
-        await _action()
+        await _apply(
+            hass, call.data.get(CONF_ENTRY),
+            lambda coordinator: coordinator.store.op_toggle_product(
+                call.data["shop"], call.data["category"], call.data["product"],
+                call.data.get("value"),
+            ),
+        )
         return {"status": "ok"}
 
     async def _mark_all_bought(call: ServiceCall) -> ServiceResponse:
@@ -213,6 +199,30 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             "data": json.dumps(data, indent=2, ensure_ascii=False),
             "filename": "data.json",
         }
+
+    def register_edit(name, schema, build_op):
+        async def handler(call: ServiceCall) -> ServiceResponse:
+            fields = {key: value for key, value in call.data.items() if key != CONF_ENTRY}
+            await _apply(hass, call.data.get(CONF_ENTRY),
+                         lambda coordinator: build_op(coordinator.store, fields))
+            return {"status": "ok"}
+
+        register(name, {**schema, **_ENTRY_OPT}, handler)
+
+    product_req = {**_SHOP_REQ, **_CATEGORY_REQ, vol.Required("product"): cv.string}
+    for action, fields in (
+        ("rename_shop", _SHOP_REQ),
+        ("rename_category", {**_SHOP_REQ, **_CATEGORY_REQ}),
+        ("rename_product", product_req),
+    ):
+        register_edit(action, {**fields, vol.Required("name"): cv.string},
+                      lambda store, data: store.op_rename(**data))
+    register_edit(
+        "move_product",
+        {**product_req, vol.Required("target_shop"): cv.string,
+         vol.Required("target_category"): cv.string, vol.Optional("after"): cv.string},
+        lambda store, data: store.op_move_product(**data),
+    )
 
     register("add_shop",
              {vol.Required("name"): cv.string, **_ENTRY_OPT}, _add_shop)

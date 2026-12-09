@@ -220,6 +220,7 @@ const MZ_CSS = `
   box-shadow:var(--shadow-sm);
 }
 .mz-product-list li:active { transform:scale(.99); }
+.mz-swipe-name { touch-action:pan-y; user-select:none; cursor:ew-resize; }
 .mz-product-list li.mz-dragging { opacity:.45; }
 .mz-check {
   flex:none; width:1.3em; height:1.3em; border-radius:50%;
@@ -576,6 +577,7 @@ function mzDialog(root, opts) {
       danger = false,
       okText = "Zapisz",
       requireText = !!label,
+      choices = null,
     } = opts || {};
 
     const overlay = mzEl("div", "mz-overlay");
@@ -590,11 +592,15 @@ function mzDialog(root, opts) {
     dlg.appendChild(head);
     if (message) dlg.appendChild(mzEl("p", "mz-dialog-msg", message));
 
-    const input = document.createElement("input");
-    input.type = "text";
+    const input = document.createElement(choices ? "select" : "input");
+    if (choices) {
+      choices.forEach((choice, index) => input.add(new Option(choice, String(index))));
+    } else {
+      input.type = "text";
+    }
     input.className = "mz-dialog-input";
     input.placeholder = placeholder;
-    input.value = value;
+    input.value = choices ? "0" : value;
     let visible = false;
     if (label) {
       visible = true;
@@ -640,7 +646,7 @@ function mzDialog(root, opts) {
     input.addEventListener("input", () => input.classList.remove("mz-input-err"));
     if (visible) {
       input.focus();
-      if (value) input.select();
+      if (value && !choices) input.select();
     } else {
       ok.focus();
     }
@@ -649,10 +655,70 @@ function mzDialog(root, opts) {
 
 /* ------------------ rendering (wspólny panel/karta) ------------------ */
 
+function mzAction(label, icon, run) {
+  const button = mzEl("button", "mz-icon-btn", icon);
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    await run();
+  });
+  return button;
+}
+
+function mzRename(host, type, value, fields) {
+  return mzAction(`Zmień nazwę: ${value}`, "✎", async () => {
+    const name = await mzDialog(host, { title: "Zmiana nazwy", label: "Nowa nazwa", value });
+    if (name && name !== value) {
+      await mzSvc(host._hass, host, `rename_${type}`, { ...fields, name });
+    }
+  });
+}
+
+function mzSwipeToUndo(name, host, st) {
+  name.classList.add("mz-swipe-name");
+  name.title = "Przesuń nazwę w prawo, aby odznaczyć";
+  name.draggable = false;
+  let start;
+  name.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    name.setPointerCapture(event.pointerId);
+  });
+  name.addEventListener("lostpointercapture", () => { start = null; });
+  name.addEventListener("pointerup", (event) => {
+    if (start?.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = Math.abs(event.clientY - start.y);
+    start = null;
+    if (dx >= 60 && dy <= 30) mzToggle(host, st);
+  });
+}
+
+function mzDropProduct(element, host, shop, category, after) {
+  element.addEventListener("dragover", (event) => {
+    if (!host._dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  element.addEventListener("drop", async (event) => {
+    if (!host._dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const source = host._dragged.dataset;
+    if (source.shop === shop && source.category === category && source.product === after) return;
+    await mzSvc(host._hass, host, "move_product", {
+      ...source, target_shop: shop, target_category: category,
+      ...(after === undefined ? {} : { after }),
+    });
+  });
+}
+
 function mzBuildRow(host, shop, cat, st, manage) {
   const a = st.attributes;
   const bought = st.state === MZ_OPT_BOUGHT;
   const li = mzEl("li", "product" + (bought ? " mz-bought" : ""));
+  li.dataset.entry = a.mz_entry;
   li.dataset.shop = a.shop;
   li.dataset.category = a.category;
   li.dataset.product = a.product;
@@ -660,7 +726,34 @@ function mzBuildRow(host, shop, cat, st, manage) {
 
   const check = mzEl("span", "mz-check", bought ? "✓" : "");
   li.appendChild(check);
-  li.appendChild(mzEl("span", "mz-prod-name", (a.product || "").trim()));
+  const name = mzEl("span", "mz-prod-name", (a.product || "").trim());
+  li.appendChild(name);
+  if (!manage && bought) mzSwipeToUndo(name, host, st);
+  if (manage) {
+    const fields = { entry: a.mz_entry, shop, category: cat, product: a.product };
+    li.appendChild(mzRename(host, "product", a.product, fields));
+    li.appendChild(mzAction("Przenieś produkt", "↪", async () => {
+      const data = mzCollect(host._hass, a.mz_entry);
+      const targets = Object.entries(data.shopCats).flatMap(([targetShop, categories]) =>
+        [...categories].filter((c) => targetShop !== shop || c !== cat)
+          .map((targetCategory) => ({ targetShop, targetCategory }))
+      );
+      if (!targets.length) {
+        mzToast(host, "Dodaj inną kategorię, aby przenieść produkt.", true);
+        return;
+      }
+      const selected = await mzDialog(host, {
+        title: "Przenieś produkt", label: "Sklep / kategoria",
+        choices: targets.map(({ targetShop, targetCategory }) => `${targetShop} / ${targetCategory}`),
+        okText: "Przenieś",
+      });
+      if (selected === null) return;
+      const { targetShop, targetCategory } = targets[Number(selected)];
+      await mzSvc(host._hass, host, "move_product", {
+        ...fields, target_shop: targetShop, target_category: targetCategory,
+      });
+    }));
+  }
 
   if (manage) {
     const pill = mzEl("button", "mz-pill" + (bought ? " mz-pill-done" : " mz-pill-do"));
@@ -697,7 +790,7 @@ function mzBuildRow(host, shop, cat, st, manage) {
   }
 
   li.addEventListener("click", () => {
-    if (host._suppressClick) return;
+    if (!manage && bought) return;
     mzToggle(host, st);
   });
 
@@ -716,26 +809,7 @@ function mzBuildRow(host, shop, cat, st, manage) {
       li.classList.remove("mz-dragging");
       host._dragged = null;
     });
-    li.addEventListener("dragover", (e) => e.preventDefault());
-    li.addEventListener("drop", async (e) => {
-      e.preventDefault();
-      const dragged = host._dragged;
-      if (!dragged || dragged === li) return;
-      const ul = li.parentNode;
-      ul.insertBefore(dragged, li.nextSibling);
-      host._suppressClick = true;
-      setTimeout(() => (host._suppressClick = false), 150);
-      const order = [...ul.querySelectorAll("li")].map((r) => r.dataset.product);
-      try {
-        await mzSvc(host._hass, host, "reorder", {
-          shop: a.shop,
-          category: a.category,
-          order,
-        });
-      } catch (_) {
-        /* dane wrócą przy kolejnym renderze */
-      }
-    });
+    mzDropProduct(li, host, shop, cat, a.product);
   }
   return li;
 }
@@ -763,6 +837,8 @@ function mzBuildCategory(host, shop, cat, prods, accentIdx, manage) {
 
   const actions = mzEl("span", "mz-cat-actions");
   if (manage) {
+    mzDropProduct(el, host, shop, cat);
+    actions.appendChild(mzRename(host, "category", cat, { shop, category: cat }));
     const addProd = mzEl("button", "mz-icon-btn mz-acc");
     addProd.title = "Dodaj produkt";
     addProd.appendChild(mzIcon("plus", 15, 2.4));
@@ -839,6 +915,7 @@ function mzBuildShop(host, shop, cats, products, accentIdx, manage) {
 
   if (manage) {
     const actions = mzEl("span", "mz-shop-actions");
+    actions.appendChild(mzRename(host, "shop", shop, { shop }));
     const markAll = mzEl("button", "mz-icon-btn mz-safe");
     markAll.title = "Oznacz wszystko jako kupione";
     markAll.appendChild(mzIcon("check", 15, 2.4));
@@ -903,7 +980,7 @@ function mzBuildShop(host, shop, cats, products, accentIdx, manage) {
     const catProds = products
       .filter((p) => p.attributes.shop === shop && p.attributes.category === cat)
       .sort((x, y) => (x.attributes.prod_index ?? 999) - (y.attributes.prod_index ?? 999));
-    const visible = manage ? catProds : catProds.filter((p) => p.state !== MZ_OPT_BOUGHT);
+    const visible = catProds;
     if (!visible.length && !manage) continue;
     el.appendChild(mzBuildCategory(host, shop, cat, visible, accentIdx + ci, manage));
     ci++;
@@ -1000,7 +1077,6 @@ class MojeZakupyPanel extends HTMLElement {
     this._entryId = null;
     this._tab = "zakupy";
     this._collapsed = new Set();
-    this._suppressClick = false;
     this._dragged = null;
     this._lastSig = "";
     this._font = "16px";
@@ -1152,7 +1228,7 @@ class MojeZakupyPanel extends HTMLElement {
     const sh1 = mzEl("div", "mz-section-head");
     const t1 = mzEl("div");
     t1.appendChild(mzEl("h2", null, "Lista zakupów"));
-    t1.appendChild(mzEl("p", "mz-section-sub", "Kliknij produkt, aby oznaczyć go jako kupiony"));
+    t1.appendChild(mzEl("p", "mz-section-sub", "Kliknij, aby oznaczyć jako kupiony. Przesuń nazwę w prawo, aby odznaczyć."));
     sh1.appendChild(t1);
     secZakupy.appendChild(sh1);
     const grid1 = mzEl("div", "mz-shop-grid");
@@ -1213,15 +1289,14 @@ class MojeZakupyPanel extends HTMLElement {
       return;
     }
 
-    /* treść: zakupy (tylko do kupienia) */
+    /* treść: zakupy */
     let hasToBuy = false;
     this._shopOrder(data).forEach((shop, i) => {
       const shopProds = data.products.filter((p) => p.attributes.shop === shop);
       const toBuy = shopProds.filter((p) => p.state !== MZ_OPT_BOUGHT);
-      if (!toBuy.length) return;
-      hasToBuy = true;
+      if (!shopProds.length) return;
+      hasToBuy ||= toBuy.length > 0;
       const block = mzBuildShop(this, shop, this._catOrder(data, shop), shopProds, i, false);
-      // w trybie "zakupy" pokazujemy tylko niekupione (mzBuildShop filtruje widoczność)
       grid1.appendChild(block);
     });
     if (!hasToBuy) {
@@ -1411,7 +1486,6 @@ class MojeZakupyCard extends HTMLElement {
     this._hass = null;
     this._config = null;
     this._collapsed = new Set();
-    this._suppressClick = false;
     this._dragged = null;
     this._lastSig = "";
     this._filter = "";

@@ -45,7 +45,7 @@ Dane żyją w lokalnym przechowywaniu HA; instalacja daje Ci pełną aplikację,
 
 | Element | Gdzie | Opis |
 |---|---|---|
-| 🖥️ **Panel web** | `http://<Twój-HA>/moje-zakupy` | Pełna aplikacja: 3 zakładki — **Zakupy** (kliknij, aby oznaczyć jako kupiony; przesuń nazwę w prawo, aby odznaczyć), **Koszyk** (zarządzanie: sklepy, kategorie, produkty, drag&drop, etykiety), **Ustawienia** (czcionka, motyw, eksport/import, czyszczenie). Rejestruje się automatycznie po instalacji — wciśnij w sidebarnie w panelu HA. |
+| 🖥️ **Panel web** | `http://<Twój-HA>/moje-zakupy` | Pełna aplikacja: 3 zakładki — **Zakupy** (tylko produkty do kupienia; przesuń pozycję w prawo, aby potwierdzić zakup), **Koszyk** (zarządzanie: sklepy, kategorie, produkty, drag&drop, etykiety), **Ustawienia** (czcionka, motyw, eksport/import, czyszczenie). Rejestruje się automatycznie po instalacji — wciśnij w sidebarnie w panelu HA. |
 | 🃏 **Karta dashboardu** | `custom:moje-zakupy-card` | Ta sama lista jako karta: pasek postępu, wyszukiwarka, filtrowanie sklepów, pełne zarządzanie. |
 | 📦 **Encje** | urządzenia = sklepy | `select.*` — każdy produkt (stan: *Do kupienia / Kupione*), sensory postępu per sklep i ogólnego, przyciski zbiorcze (oznacz wszystko / resetuj). |
 | 🛠️ **Serwisy** | `moje_zakupy.*` | 17 serwisów do automatyzacji — patrz tabela niżej. |
@@ -105,7 +105,7 @@ max_height: 640
 
 ### Zakładki aplikacji (panel)
 
-- **Zakupy** — kliknięcie oznacza produkt jako kupiony. Kupione produkty pozostają przekreślone. Aby odznaczyć produkt, przesuń jego nazwę z lewej na prawą.
+- **Zakupy** — wyświetla tylko produkty oznaczone w Koszyku jako *Do kupienia*. Przesuń pozycję z lewej na prawą, aby potwierdzić zakup. Produkt zniknie z Zakupów. W Koszyku możesz ponownie ustawić *Do kupienia*.
 - **Koszyk** — pełne zarządzanie: dodawanie/usuwanie sklepów, kategorii i produktów, etykiety *Kupione/Do kupienia*, przesuwanie produktów (drag&drop), „Oznacz wszystko", „Resetuj", pasek postępu.
 - **Ustawienia** — wielkość czcionki, motyw (auto/jasny/ciemny), **Eksportuj** do `data.json`, **Importuj** z pliku, **Wyczyść wszystkie dane**.
 
@@ -161,6 +161,7 @@ action:
 
 ## Changelog / Licencja
 
+- **1.0.10** — Zakupy ponownie pokazują tylko produkty do kupienia. Zakup potwierdza przesunięcie pozycji w prawo.
 - **1.0.9** — odznaczanie gestem w Zakupach, przenoszenie produktów między sklepami i kategoriami oraz zmiana nazw w Koszyku. Na telefonie użyj przycisku ↪ do przenoszenia.
 - **1.0.8** — dodano przycisk menu Home Assistant w panelu, ułatwiający powrót do nawigacji w aplikacji mobilnej; zmieniono etykietę motywu „Światły” na „Jasny”.
 - **1.0.7** — poprawiono błąd `this._config.shops is undefined` przy pierwszym otwarciu edytora karty; odświeżono wersję zasobu Lovelace.

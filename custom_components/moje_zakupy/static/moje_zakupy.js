@@ -220,7 +220,7 @@ const MZ_CSS = `
   box-shadow:var(--shadow-sm);
 }
 .mz-product-list li:active { transform:scale(.99); }
-.mz-swipe-name { touch-action:pan-y; user-select:none; cursor:ew-resize; }
+.mz-swipe-to-buy { touch-action:pan-y; user-select:none; cursor:ew-resize; will-change:transform; }
 .mz-product-list li.mz-dragging { opacity:.45; }
 .mz-check {
   flex:none; width:1.3em; height:1.3em; border-radius:50%;
@@ -675,23 +675,33 @@ function mzRename(host, type, value, fields) {
   });
 }
 
-function mzSwipeToUndo(name, host, st) {
-  name.classList.add("mz-swipe-name");
-  name.title = "Przesuń nazwę w prawo, aby odznaczyć";
-  name.draggable = false;
+function mzSwipeToBuy(row, host, st) {
+  row.classList.add("mz-swipe-to-buy");
+  row.title = "Przesuń pozycję w prawo, aby potwierdzić zakup";
   let start;
-  name.addEventListener("pointerdown", (event) => {
+  const reset = () => {
+    start = null;
+    row.style.transform = "";
+  };
+  row.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0) return;
     start = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    name.setPointerCapture(event.pointerId);
+    row.setPointerCapture(event.pointerId);
   });
-  name.addEventListener("lostpointercapture", () => { start = null; });
-  name.addEventListener("pointerup", (event) => {
+  row.addEventListener("lostpointercapture", reset);
+  row.addEventListener("pointercancel", reset);
+  row.addEventListener("pointermove", (event) => {
     if (start?.id !== event.pointerId) return;
     const dx = event.clientX - start.x;
     const dy = Math.abs(event.clientY - start.y);
-    start = null;
-    if (dx >= 60 && dy <= 30) mzToggle(host, st);
+    row.style.transform = dx > dy ? `translateX(${Math.min(dx, 96)}px)` : "";
+  });
+  row.addEventListener("pointerup", (event) => {
+    if (start?.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = Math.abs(event.clientY - start.y);
+    reset();
+    if (dx >= 60 && dx >= 2 * dy) mzToggle(host, st);
   });
 }
 
@@ -728,7 +738,7 @@ function mzBuildRow(host, shop, cat, st, manage) {
   li.appendChild(check);
   const name = mzEl("span", "mz-prod-name", (a.product || "").trim());
   li.appendChild(name);
-  if (!manage && bought) mzSwipeToUndo(name, host, st);
+  if (!manage && !bought) mzSwipeToBuy(li, host, st);
   if (manage) {
     const fields = { entry: a.mz_entry, shop, category: cat, product: a.product };
     li.appendChild(mzRename(host, "product", a.product, fields));
@@ -790,7 +800,7 @@ function mzBuildRow(host, shop, cat, st, manage) {
   }
 
   li.addEventListener("click", () => {
-    if (!manage && bought) return;
+    if (!manage) return;
     mzToggle(host, st);
   });
 
@@ -980,7 +990,7 @@ function mzBuildShop(host, shop, cats, products, accentIdx, manage) {
     const catProds = products
       .filter((p) => p.attributes.shop === shop && p.attributes.category === cat)
       .sort((x, y) => (x.attributes.prod_index ?? 999) - (y.attributes.prod_index ?? 999));
-    const visible = catProds;
+    const visible = manage ? catProds : catProds.filter((p) => p.state !== MZ_OPT_BOUGHT);
     if (!visible.length && !manage) continue;
     el.appendChild(mzBuildCategory(host, shop, cat, visible, accentIdx + ci, manage));
     ci++;
@@ -1228,7 +1238,7 @@ class MojeZakupyPanel extends HTMLElement {
     const sh1 = mzEl("div", "mz-section-head");
     const t1 = mzEl("div");
     t1.appendChild(mzEl("h2", null, "Lista zakupów"));
-    t1.appendChild(mzEl("p", "mz-section-sub", "Kliknij, aby oznaczyć jako kupiony. Przesuń nazwę w prawo, aby odznaczyć."));
+    t1.appendChild(mzEl("p", "mz-section-sub", "Przesuń pozycję w prawo, aby potwierdzić zakup."));
     sh1.appendChild(t1);
     secZakupy.appendChild(sh1);
     const grid1 = mzEl("div", "mz-shop-grid");
@@ -1294,8 +1304,8 @@ class MojeZakupyPanel extends HTMLElement {
     this._shopOrder(data).forEach((shop, i) => {
       const shopProds = data.products.filter((p) => p.attributes.shop === shop);
       const toBuy = shopProds.filter((p) => p.state !== MZ_OPT_BOUGHT);
-      if (!shopProds.length) return;
-      hasToBuy ||= toBuy.length > 0;
+      if (!toBuy.length) return;
+      hasToBuy = true;
       const block = mzBuildShop(this, shop, this._catOrder(data, shop), shopProds, i, false);
       grid1.appendChild(block);
     });
